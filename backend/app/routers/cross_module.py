@@ -268,6 +268,8 @@ def management_chain() -> dict[str, Any]:
     drills = _rows("emergency_drill")
     archives = _rows("hydrology_archive")
     services = _rows("public_service")
+    handovers = _rows("calib_handover")
+    materials = _rows("drill_material")
 
     return {
         "chain": "管理链路",
@@ -343,6 +345,40 @@ def management_chain() -> dict[str, Any]:
             "已刊印档案": sum(1 for a in archives if a.get("status") == "已刊印"),
             "服务总数": len(services),
             "已办结服务": sum(1 for s in services if s.get("status") == "已办结"),
+            "待处理交接单": sum(1 for h in handovers if h.get("status") == "待处理"),
+            "实物签返已核销": sum(1 for c in calibs if c.get("签返已核销")),
+            "仍在检器材": sum(1 for c in calibs if c.get("实物状态") == "在检"),
+            "演练备料待受理": sum(1 for m in materials if m.get("status") == "待受理"),
+            "演练备料已驳回": sum(1 for m in materials if m.get("status") == "已驳回"),
+        },
+        "custody": {
+            "交接窗口": {
+                "待处理": sum(1 for h in handovers if h.get("status") == "待处理"),
+                "已领回": sum(1 for h in handovers if h.get("status") == "已领回"),
+                "已转接": sum(1 for h in handovers if h.get("status") == "已转接"),
+                "items": [
+                    {
+                        "id": h["id"], "交接单号": h.get("交接单号"), "仪器编号": h.get("仪器编号"),
+                        "送检单号": h.get("送检单号"), "实际领回人": h.get("实际领回人"),
+                        "接收回执单号": h.get("接收回执单号"), "status": h.get("status"),
+                    }
+                    for h in handovers
+                ],
+            },
+            "接班窗口": {
+                "备料总数": len(materials),
+                "按状态": {
+                    status: sum(1 for m in materials if m.get("status") == status)
+                    for status in ["待受理", "已领取", "已退还", "已驳回"]
+                },
+                "items": [
+                    {
+                        "id": m["id"], "备料单号": m.get("备料单号"), "申请器材": m.get("申请器材"),
+                        "实际领用人": m.get("实际领用人"), "status": m.get("status"),
+                    }
+                    for m in materials
+                ],
+            },
         },
     }
 
@@ -450,5 +486,5 @@ def cross_overview() -> dict[str, Any]:
             len(calibs), len(groundwaters), len(resources), len(reservoirs),
             len(surveys), len(drills), len(archives), len(events), len(budgets), len(services),
         ]),
-        "total_modules": 18,
+        "total_modules": len(store.module_names()),
     }

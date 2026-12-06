@@ -26,6 +26,43 @@ class Store:
                     for name, rows in SEED_ROWS.items()
                 ],
             )
+            # 已存在的运行库不会重建表，这里把新增业务模块补登记进去，
+            # 使旧库也能获得「校准器材代管交接 / 演练备料」等新模块的种子数据。
+            existing = {name for (name,) in db.execute("SELECT name FROM modules")}
+            db.executemany(
+                "INSERT OR IGNORE INTO modules VALUES (?,?)",
+                [
+                    (name, json.dumps(rows, ensure_ascii=False))
+                    for name, rows in SEED_ROWS.items()
+                    if name not in existing
+                ],
+            )
+            self._migrate_custody_seed(db)
+
+    def _migrate_custody_seed(self, db: sqlite3.Connection) -> None:
+        """旧库迁移：补齐代管交接场景引用的校准器材种子行（C6/备用设备/未合格备用件）。
+
+        旧库的 instrument_calib 只有早期 8 条记录，而新模块 calib_handover /
+        drill_material 的种子单据引用了新增的 9-11 号校准档案；缺号会让交接窗口
+        关联不到校准档。这里按 id 补缺，已存在的记录保持不动。
+        """
+        row = db.execute(
+            "SELECT records FROM modules WHERE name=?", ("instrument_calib",)
+        ).fetchone()
+        if row is None:
+            return
+        calibs = json.loads(row[0])
+        existing_ids = {item.get("id") for item in calibs}
+        missing = [
+            item for item in SEED_ROWS.get("instrument_calib", [])
+            if item.get("id") not in existing_ids
+        ]
+        if missing:
+            calibs.extend(missing)
+            db.execute(
+                "UPDATE modules SET records=? WHERE name=?",
+                (json.dumps(calibs, ensure_ascii=False), "instrument_calib"),
+            )
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
